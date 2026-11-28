@@ -1,3 +1,9 @@
+## First Person 1.3.2
+
+Mod API: 1.8
+
+- Built with the official mod SDK 1.8.0, exactly as released. Nothing else changed.
+
 ## First Person 1.3.1
 
 Mod API: 1.8

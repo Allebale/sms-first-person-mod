@@ -108,7 +108,7 @@ The game never builds this crate itself; this outline has not been run against a
    include(FetchContent)
    FetchContent_Declare(sms_mod_sdk
      GIT_REPOSITORY https://github.com/chasem-dev/sms-mod-sdk.git
-     GIT_TAG v1.7.0)
+     GIT_TAG v1.8.0)
    FetchContent_MakeAvailable(sms_mod_sdk)
    sms_add_mod(mod src/my_mod.c)
    ```
@@ -234,7 +234,7 @@ The API is built so mods that do different things never get in each other's way,
 - **Screen space.** Take the rectangles you draw panels in from `draw->hud_slot(mod, anchor, w, h, &rect)`. Panels at one anchor stack, in handler order, and a panel that is hidden simply takes no slot, so the others move up. The slots start clear of the game's own HUD.
 - **Keys.** Ask for keys with `input->bind_key(mod, "action", "F3")`. The player can change each in the mod's settings (`key.action = F6`), and the game warns in the log when the key is one of the port's own (the Mods menu, F5–F11, the backtick, Escape, every key in `bindings.txt`) or another mod's.
   Consume your key's events in `SMS_EV_KEY` so the game's controls do not also see them.
-- **Menus.** A mod with a menu of its own calls `input->capture(mod, 1)` while it is open: the game then sees no buttons or sticks, keys reach only that mod, and other mods' `capture` calls fail until it lets go. Most mods need no menu: [options](#settings-and-the-mods-menu) appear in the shared Mods menu.
+- **Menus.** A mod with a menu of its own calls `input->capture(mod, 1)` while it is open: the game then sees no buttons or sticks, keys reach only that mod, and other mods' `capture` calls fail until it lets go. A menu read with `input->key_down` alone shares the keys with the game: the arrows and Enter (keys of the game's controls) move Mario, work the game's menus, and are the keyboard player's in split-screen co-op, where the keyboard used makes player 1 the keyboard's; keys pressed while captured are none of those. (1.8) A key let go always reaches the game too, so the key that opened a menu is not left held down in the game. Most mods need no menu: [options](#settings-and-the-mods-menu) appear in the shared Mods menu.
 - **Settings and files** are per mod: `config->*` keeps `key = value` settings in the mod's data folder, `core->data_dir(mod)` is a folder of its own to write, and `core->mod_dir(mod)` is its install folder (treat it as read only; the launcher may replace it).
 - **Names.** Custom events and services are named by convention `<mod id>.<name>`, so two mods never pick the same one.
 
@@ -323,6 +323,7 @@ API 1.5 adds events in the manner of other games' modding APIs (an entity damage
 | `SMS_EV_FILE_MENU` | (1.6) a save file's menu at file select (START, COPY, ERASE, SCORE) opened, ready for the player's choice, or closed | `SmsEvFileMenu` file, is_empty, open, item (`SMS_FILE_MENU_START`, `_COPY`, `_ERASE`, `_SCORE`; closed without a choice -1) | |
 | `SMS_EV_EPISODE_SELECT` | (1.6) a world's episode select is opening | `SmsEvEpisodeSelect` area, offered, first, max_offered | change `offered` (1 to `max_offered`; not when that is 0) and `first` (the cursor's episode) |
 | `SMS_EV_SHINE_TOUCH` | (1.6) Mario touched a Shine, before he takes it (before its Shine Get) | `SmsEvShineTouch` object, shine, had, position, take | change `take` (`SMS_SHINE_TAKE_QUIET`: it goes, no Shine Get, Mario plays on); cancel (he leaves it; it comes again each tick he touches it) |
+| `SMS_EV_ITEM_SETUP` | (1.8) a coin (red, blue, or one an enemy or box will drop) is made as its stage loads | `SmsEvItemSetup` object, kind, actor type, id and flag (a blue coin's), position, model, game_model | name a model file of the mod's, or another coin's (`game_model`) |
 
 Notes on them:
 
@@ -332,11 +333,15 @@ Notes on them:
 - **The spawn.** `SMS_EV_PLAYER_SPAWN` changes where the stage puts Mario as it would its own start: a stage whose opening turns Mario (a cutscene facing the camera) may still turn him. The Pinna Park coaster (`SMS_START_COASTER`) takes no place. (1.5) `kind` may be changed to `SMS_START_WAIT`, `_ROLL` or `_RETURN`: he starts that way, and a coaster start changed so is a start like any other stage's, without the coaster (and then takes a place). Nothing is changed to the coaster.
 - **FLUDD's trigger.** `SMS_EV_NOZZLE_FIRE` comes only for the player's Mario, as the trigger would fire: a burst once each time A is pressed while R is held (asked again at the next A when cancelled), the pressure's when it is full (cancelled, it is spent until R is let go, as after a launch). Holding R to spray, and the hover nozzle hovering, are not the trigger's and go on.
 - **A Shine's model.** `SMS_EV_SHINE_SETUP`'s `model` names a model file (`.bmd`) of the mod's, relative to its folder (`core->mod_dir`) or a full path; the Shine takes it instead of the game's (`collected`: the see-through one the game gives a Shine the file has). The Shine's animations play on it, so it keeps the Shine model's joints and materials: a Shine recoloured, say. A file is loaded once a stage, so many Shines may name the same one; a file that is not a model is left (the log says why). `game->object_set_color(shine, SMS_COLOR_MATERIAL, colour)` tints a model whose materials use their material colour (the game's Shine does); call it every tick to animate it. Every Shine of the same model shares its colours.
+- **A coin's look.** (1.8) `SMS_EV_ITEM_SETUP` comes for each coin as its stage loads: the stage's coins, red coins and blue coins, hidden ones too (a blue coin under goop, in a box), and the coins enemies and boxes drop (the game makes those ahead, as the stage loads; `SMS_EV_ACTOR_SPAWN` comes when one appears). A blue coin comes with `id`, its number in its world (the world's areas share the numbers, 0..49), and `flag`, the save-file flag that is 1 once it is collected. A coin a container holds (a box, goop, an enemy) comes with position 0, 0, 0: it is placed as it appears. `model` names a model file of the mod's as for a Shine; or `game_model` another coin's (`SMS_GAME_MODEL_COIN`, `_RED_COIN`, `_BLUE_COIN`) or a Shine's (`SMS_GAME_MODEL_SHINE`), from the stage's files, so a mod need not carry the game's (nor a changed copy of them). Coins play no animation of their own (the game turns them), so a model that shows without one will do: a 1-up mushroom's, a Shine's. Its joints are placed as its file has them, so a model of several joints shows whole; `game->object_particle` puts the game's effects on them. The coin is still a coin: it is taken, counted and saved as ever. Keep `object` to find it again (`game->object_set_tint`) until the stage changes.
+- **One object's colour.** (1.8) `game->object_set_tint(obj, colour)` draws one object in a colour, however many share its model (`object_set_color` changes the model, and so all of them): its shading is kept (a mid-grey part takes the colour as it is), and the alpha says how far towards it (0 off). It holds until set again or the stage changes, whatever the model's own colour animations do, and its reflection is tinted too (not its particles). Tint the blue coins that hold something from their `SMS_EV_ITEM_SETUP` objects: a tint set in `SMS_EV_ITEM_SETUP` itself, before the coin has made its model, is given to the model once it has (`object_set_color` there answers 0).
+- **Effects on an object.** (1.8) `game->object_particle(obj, id, joint)` plays one of the game's particle effects on an object as the game puts its own on its actors, following it: at its model's joint `joint`, or at its position with -1. The game's lasting effects (its numbers 253 to 466 and 486 to 504) go on only while asked for, so ask every tick to keep one and stop to end it; a real Shine's are `PARTICLE_MS_SHINE_SENKO`, `_KIRA`, `_PROMI` and `_BOW` (0x127 to 0x12A) on its model's joint 2, so a coin given a Shine's model sparkles as a Shine does with those four asked for each tick. Each lasting effect is on 32 objects at most at once (the game's own among them; it answers 0 when there is no room), and on none out of view (it starts again when seen). Other effects play once from the object. `game->particle` plays one at a point; a lasting one played there may go on for good, so put those on an object.
 - **Yoshi's egg.** `SMS_EV_YOSHI_EGG` comes as an egg loads (`SMS_EGG_STAGE`: there when the file has Yoshi's Shine, 0x21; in the plaza, once Yoshi has hatched there, flag 0x1038F), as the plaza's episode 8 sets up its egg event (`SMS_EGG_PLAZA_EVENT`: when Yoshi has not hatched and the file has Yoshi's Shine; the event writes flag 0x60003, which `SMS_EV_FLAG_CHANGED` may change), and as that event's own egg loads (`SMS_EGG_EVENT_EGG`: when the event was set up).
 - **Before a game starts.** `SMS_EV_FILE_STARTING` comes once a file is chosen (a new game or one loaded, after `SMS_EV_SAVE_FILE`'s `LOADED` or `NEW`), and again at each step of the file select (more than once a frame: time a wait with `core->time`, not by counting) while a mod cancels it; cancel it and the file select waits as it is, drawn as ever, for that step. That is the time for a mod's own screen before a game: its options, a seed. Open your menu when it first comes (for a new game only: `is_new`), take the controllers (`input->capture`), cancel every frame while the menu is up, and stop cancelling when the player is done: the game starts then, with `SMS_EV_FILE_SELECTED` (where it starts, still changeable) next. The game waits as long as you cancel; a mod switched off or unloaded stops holding it. On a multiplayer client the wait delays its joining the host.
 - **A file's menu.** (1.6) `SMS_EV_FILE_MENU` comes when the player jumps under a file's block and its menu opens (`open` 1), once it takes the player's choice, and when it closes (`open` 0): `item` the item chosen, or -1 for B (or the memory card taken out). It comes before the game acts on the choice, which it does once the menu has folded away. `is_empty` is a file with no game ("New"), whose menu offers START alone. A mod's screen for a new game may open here instead of at `SMS_EV_FILE_STARTING`, so the player can still go back: while the menu is open, take the controllers (`input->capture`) and draw your screen over it; when the player presses A or B on your screen, close it and let go of the controllers in your `SMS_EV_PAD_READ` handler that frame (`input->capture(mod, 0)`). The press then reaches the game: A chooses the item the cursor is on (START for an empty file), B closes the menu with nothing chosen.
-- **Episodes' Shines.** `SMS_EV_EPISODE_SHINE` is the game's own table (`world->episode_shine`) where the episode select and the pause menu read it: the episode's name, whether it shows collected, and so how many episodes the select offers (an episode past the last collected one is the newest). The select asks for each episode as it opens and as its cursor moves; return quickly. Which episode a stage loads is not changed (`SMS_EV_STAGE_LOADING` does that).
+- **Episodes' Shines.** `SMS_EV_EPISODE_SHINE` is the game's own table (`world->episode_shine`) where the episode select and the pause menu read it: the episode's name (unless a mod names it, [Episodes' names](#episodes-names); the game names Shines 0..69 only, so one standing for another shows none), whether it shows collected, and so how many episodes the select offers (an episode past the last collected one is the newest). The select asks for each episode as it opens and as its cursor moves; return quickly. Which episode a stage loads is not changed (`SMS_EV_STAGE_LOADING` does that).
 - **The episode select.** (1.6) `SMS_EV_EPISODE_SELECT` comes once as a world's episode select opens, after the game has worked out what it offers (and after `SMS_EV_EPISODE_SHINE`'s answers, which decide that): `offered` episodes from the first (the game's: up to the one after the newest whose Shine the file has), the cursor on `first` (the game's: that newest one). Set `offered` (1 to `max_offered`, 8) to offer more or fewer, every episode from the start, say, or one at a time; and `first` to start the cursor elsewhere (an episode offered; otherwise the game's, or the last offered). Episodes still show collected as the file has them. In Super Mario Eclipse, whose own code fills the select, `max_offered` is 0 and only `first` may change. `world->next_episode` stays the game's.
+- **Where the select's cursor is.** (1.8) While a world's episode select is up, `game->state` has its world in `select_area` and the episode its cursor is on in `select_episode` (0..7; once A is pressed, the one chosen); both are -1 at any other time. The game's mode is `SMS_MODE_TITLE` then, and `SMS_EV_DRAW` comes every frame over the select's own drawing, so a mod can show more of what an episode holds: `world->episode_name(select_area, select_episode)`, or where a mod that shuffles stages will take the player.
 - **Taking a Shine another way.** (1.6) `SMS_EV_SHINE_TOUCH` comes as Mario touches a Shine he is about to take, before anything of its Shine Get (its sound, his walk to it). Leave it and the game takes it as ever (`SMS_EV_SHINE_GET` next). Set `take` to `SMS_SHINE_TAKE_QUIET` and the Shine goes from the stage as it does when taken, with no Shine Get: no demo, no save prompt, the stage not left, `SMS_EV_SHINE_GET` not sent, and its flag as it was; give the player what the Shine stands for yourself (a randomizer's item: `game->flag_set`, a spawned item, your own HUD). Cancel and he leaves it as it is, touchable: the event comes again each tick he touches it. Only for the player's Mario. In a multiplayer game a quiet take is this game's: take the Shine from the others with `SMS_CMD_OBJECT`'s `SMS_OBJECT_KILL` when it should go for everyone.
 - **Flags and sounds are many.** `SMS_EV_FLAG_CHANGED` comes for every flag the game writes one at a time (several as a stage loads); `SMS_EV_SOUND` and `SMS_EV_SCRIPT_CALL` come many times a tick. Filter by `id` or `name` and return quickly.
 - **Object names.** Actors' names are the stage's, often Japanese (Shift-JIS); their actor type is the way to tell them apart: `SMS_ACTOR_ENEMY`, `SMS_ACTOR_BOSS`, `SMS_ACTOR_ITEM` (coins 0x2000000E, Shines 0x20000013), `SMS_ACTOR_OBJECT`, and `game->object_type`.
@@ -374,7 +379,8 @@ Notes:
 | `api->net` | (1.2) the multiplayer game: its players, and on the host the commands to their games ([Server mods](#server-mods)) |
 | `api->world` | (1.4) the game's worlds, their areas and episodes, and its camera cutscenes ([world](#world)) |
 | `api->files` | (1.5) the mod's own files beside the memory card, and per save file ([files](#files)) |
-| `api->held_fludd` | (1.7) FLUDD held in view like a gun, and its spray as weapons, for first-person and weapons mods ([held_fludd](#held_fludd)) |
+| `api->held_fludd` | (1.7) FLUDD held in view like a gun, for first-person mods and mods with guns of their own ([held_fludd](#held_fludd)) |
+| `api->water`, `api->actor`, `api->models` | (1.8) FLUDD's water drops, the game's actors, and a mod's own models ([water, actor, models](#water-actor-models)) |
 
 Every table starts with `size`, the size the game was built with. Tables only grow at their ends, so a mod checks a function from a later minor version is there with `SMS_API_HAS(api->draw, some_new_function)` before calling it.
 Structs a mod passes in for the game to fill (`SmsGameState`, `SmsPlayer`, `SmsCamera`, `SmsPad`) start with a `size` the mod sets to `sizeof` the struct; the game fills only that much, so an old mod works with a newer game and the other way round.
@@ -401,7 +407,7 @@ Structs a mod passes in for the game to fill (`SmsGameState`, `SmsPlayer`, `SmsC
 
 | Function | Does |
 | --- | --- |
-| `state(&s)` | `SmsGameState`: mode (`SMS_MODE_BOOT`, `TITLE`, `MENU`, `STAGE`, `MOVIE`, `OTHER`), area and episode (-1 without a stage), `stage_ready`, frame and tick counts, ticks per second, `eclipse`, the save file, `paused` (the pause menu, map or a save screen) |
+| `state(&s)` | `SmsGameState`: mode (`SMS_MODE_BOOT`, `TITLE` (a world's episode select; the title screen and the file select are the title stage, area 15, in `STAGE`), `MENU`, `STAGE`, `MOVIE`, `OTHER`), area and episode (-1 without a stage), `stage_ready`, frame and tick counts, ticks per second, `eclipse`, the save file, `paused` (the pause menu, map or a save screen), (1.8; check `size`) `select_area` and `select_episode` (the episode select's world and cursor, -1 when it is not up) |
 | `flag_get(id)`, `flag_set(id, value)` | the save file's [flags](#flags) |
 | `coins()`, `lives()`, `shines()`, `blue_coins()`, `has_shine(n)` | shorthands over the flags |
 | `warp(area, episode)` | leave for a stage as a pipe would; 0 when no stage is being played |
@@ -414,6 +420,7 @@ Structs a mod passes in for the game to fill (`SmsGameState`, `SmsPlayer`, `SmsC
 | `object_type(obj)` | (1.5) an object's actor type (`SMS_ACTOR_*` bits and its number), 0 when it has none |
 | `object_health(obj, &max)` | (1.5) an enemy's health now, and its most (`max` may be NULL); -1 when it is not one with health |
 | `object_set_color(obj, which, colour)` | (1.5) one of the colours of an object's model, in all its materials: `SMS_COLOR_MATERIAL` (its material colour, with alpha) or `SMS_COLOR_TEV0`..`TEV2` (TEV colour registers). What changes is what the model's materials make of that colour; a model's own colour animation sets it again as it plays. Every object of the same model shares them. 0 when it has no model |
+| `object_set_tint(obj, colour)` | (1.8) one object drawn in a colour (`0xRRGGBBAA`), however its model is shared: its shading kept, the alpha how far towards the colour (0 off). Until set again or the stage changes. 0 when it has no model |
 | `set_hud_hidden(mod, mask)`, `hud_hidden()` | (1.5) hide parts of the game's own HUD in this game, single player included: `mask` is [`SMS_HUD_*`](#commands) bits ORed (`COINS`, `SHINES`, `BLUE_COINS`, `HEALTH`, `WATER`, `LIVES`, `RED_COINS`; 0 shows them again). The parts are left out of the HUD's drawing only: the HUD carries on underneath (its animations, sounds, FLUDD's messages), the counters' sparkles go with them, and a part shown again is as the game has it. Each mod's mask is its own and goes when the mod unloads; it lasts across stages. `hud_hidden` is the bits hidden now, whoever hides them (a mod, a server, or the player's own HUD settings where the game has them). Panels a mod draws are not affected |
 
 Objects (`SmsObject`) come from events and `find_object`; they are good until the stage changes. Do not keep them across `SMS_EV_STAGE_LEAVING`.
@@ -448,12 +455,27 @@ API 1.4 (`SMS_API_HAS(api, world)`). The game's map of its stages, as its menus 
 | `world_of(area)` | the world an area belongs to (2 for each of Bianco Hills' areas and secret courses; 1 for the plaza's; 0 the Airstrip; 52 Corona Mountain), or -1 |
 | `episode_count(area)` | its world's episodes: 8 for the seven worlds, 0 elsewhere |
 | `episode_shine(area, episode)` | the Shine (0–119) an episode is for, or -1 |
-| `episode_name(area, episode, out, size)` | the episode's name as the game shows it, one line of ASCII; returns its length (0: none) |
+| `episode_name(area, episode, out, size)` | the episode's name as the game shows it (a mod's, `set_episode_name`, first), one line of ASCII; returns its length (0: none) |
+| `set_episode_name(mod, area, episode, name)` | (1.8; check `size`) the episode's name as the mod has it, in place of the game's: see [Episodes' names](#episodes-names) |
 | `next_episode(area)` | the episode the world's episode select offers first: the one after the newest whose Shine the file has (the first with none, the last once it is had) |
 | `shine_episode(shine, &area)` | the episode a Shine is the story Shine of, and its world in `area` (may be NULL); -1 for 100-coin, blue coin and the plaza's Shines |
 | `has_cutscene(name)` | the stage has a camera cutscene by that name (the names `SMS_EV_CUTSCENE` reports: `"camera_sirena_gate_in"`) |
 | `play_cutscene(name, focus, frames)` | play one as the game plays its own (the player waits, the HUD hides), centred on `focus` (NULL: as it was made), `frames` long (-1: its own length); 1 when it is on its way, 0 outside play or while another cutscene, a talk or a menu is on |
 | `cutscene_playing()` | a cutscene (the game's or a mod's) or a talk is on |
+
+#### Episodes' names
+
+(1.8) `world->set_episode_name(mod, area, episode, name)` names an episode as the mod has it. The episode select and the pause menu show that name in the game's own font, `episode_name` gives it, and a save state made in the episode is listed with it, so a mod that sends an episode to another stage, or adds stages, need not ship a changed `scenarioname.bmg` (nor a copy of the game's). `area` is any of the world's areas, `episode` 0..7.
+
+- `name` is UTF-8, one line, up to 127 bytes as the game writes it: Latin-1 letters (é, ñ, ü) are the font's own, curly quotes, dashes and `…` become plain ones, any other letter shows as `?`; a line break is a space and other control characters are left out. The select wraps a name longer than its line (about 40 letters) onto more.
+- Only the name changes. The Shine the episode stands for (`SMS_EV_EPISODE_SHINE`) still says whether it shows collected, and so how many episodes the select offers: answer it with the Shine of the stage the episode now leads to, or -1 for none (never collected). The game has names for Shines 0..69 only; an episode standing for another Shine, or none, shows no name unless a mod names it (before 1.8 it showed a wrong one).
+- One name an episode, the one set last. `NULL` or `""` clears the mod's own (another mod's is left; 0). A mod's names go when it unloads, and none is saved: set them as the mod loads (`sms_mod_load`), or as a seed is chosen. Names are each player's own: in a multiplayer game each player's mods name the episodes they see.
+- Returns 1 set or cleared, 0 not: no such episode, another mod's name to clear, or a Super Mario Eclipse build (its select has names of its own).
+
+```c
+/* Bianco Hills' first episode leads to the plaza's Super Slide (SMS_EV_STAGE_LOADING): name it so */
+api->world->set_episode_name(mod, 2, 0, "Super Slide");
+```
 
 Super Mario Eclipse numbers its stages its own way: in its builds every area is `SMS_AREA_NONE` and has no episodes.
 
@@ -518,19 +540,55 @@ static int onSaveFile(SmsMod* mod, SmsEvent* ev, void* user)
 
 ### held_fludd
 
-API 1.7 (`SMS_API_HAS(api, held_fludd)`, and check its `magic` is `SMS_HELD_FLUDD_MAGIC`): FLUDD drawn in front of the view and held like a gun, for a first-person camera, and FLUDD's spray fired as weapons. C and C++ mods; the lua mod does not offer it. Nothing changes in the game unless a mod calls these, and what a mod set goes when it unloads. `include/sms_mod.h` has every field.
+API 1.7 (`SMS_API_HAS(api, held_fludd)`, and check its `magic` is `SMS_HELD_FLUDD_MAGIC`): FLUDD drawn in front of the view and held like a gun, for a first-person camera. C and C++ mods; the lua mod does not offer it. Nothing changes in the game unless a mod calls these, and what a mod set goes when it unloads. `include/sms_mod.h` has every field.
 
 | Function | |
 | --- | --- |
 | `set(on, right, down, forward, scale, aim)` | 1 holds FLUDD `right`, `down` and `forward` units from the camera (its nozzle's tip there), at `scale` of its size, pointing at a point `aim` units ahead, the middle of the view; its water comes from the nozzle there. 0 puts it back on Mario. Returns 1 if Mario is there. Only with the spray and underwater nozzles and off Yoshi. It is drawn even with Mario's models left out (`SMS_EV_HIDE_PLAYER_MODEL`, `SMS_PLAYER_PART_FLUDD`) |
-| `set_weapon(weapon, flags)` | while it is held, the spray nozzle fires as `SMS_SPRAY_SHOTGUN`, `_RIFLE`, `_SMG` or `_BAZOOKA` while R is held, still using FLUDD's water; `SMS_SPRAY_NORMAL` is the game's own stream. Flags: `SMS_SPRAY_DEFEAT` (a weapon may defeat enemies; its drops always shove the small ones they reach), `SMS_SPRAY_DEFEAT_NORMAL` (so may the normal spray), `SMS_SPRAY_THIRD_PERSON` (it fires with FLUDD on his back too), `SMS_SPRAY_THIRD_PERSON_MODEL` (and FLUDD is drawn as a pack with the weapon on it) |
-| `set_weapon_stats(weapon, stats)` | a weapon's numbers (`SmsSprayStats`; set its `size`) in place of the game's own: fire rate, push, range, shots to defeat, water, drop size and each weapon's own. NULL puts them back. For `SMS_SPRAY_NORMAL` only `every` is taken: the seconds of spraying one enemy that defeat it. `far_scale` and `shadow_damage` are the same for every weapon, the last one set |
 | `set_view(on)` | a first-person mod says its camera is on, whether FLUDD is held or not |
-| `set_zoom(fovy, flags)` | a weapons mod asks for a zoom: `fovy` the field of view, 0 none. `SMS_ZOOM_FIRST_PERSON` switches into first person for it, `SMS_ZOOM_SCOPE` means a scope is drawn, so leave a crosshair out |
-| `get_state(state)` | what each mod set, for the other (`SmsHeldFluddState`; set its `size`). `game_scope` 1: the game draws `SMS_ZOOM_SCOPE`'s scope itself, over the picture and under its HUD, so a weapons mod leaves its own out |
+| `set_zoom(fovy, flags)` | a mod with a gun asks for a zoom: `fovy` the field of view, 0 none. `SMS_ZOOM_FIRST_PERSON` switches into first person for it, `SMS_ZOOM_SCOPE` means a scope is drawn, so leave a crosshair out |
+| `get_state(state)` | what each mod set, for the other (`SmsHeldFluddState`; set its `size`) |
 | `take_mouse(dx, dy)` | the mouse's motion in pixels since the last call, for a first-person mod's mouse look (right and down positive). Returns 1 while the game has the mouse captured (its mouse camera, F10), 0 when not |
+| `players()`, `player()`, `select_player(p)`, `player_view(p, ...)` | split-screen co-op: two players, each with their own Mario, camera and half of the screen; `select_player` makes `api->player` and this table act on one |
+| `kick(amount)`, `aim(eye, forward)` | (1.8) a shot's recoil for the held FLUDD (0 to 1); where the held view aims from and its way |
+| `pose(player, flags, pump, hold)` | (1.8) FLUDD posed this tick as a mod's gun: `SMS_POSE_STILL` held still in view, `SMS_POSE_NOZZLE_OUT` its nozzle kept out on his back; `pump` a pump's point (0 to 1, -1 none); `hold` how far ahead it is held |
+| `dress(player, texture)` | (1.8) FLUDD shown in a mod's picture (`models->texture_create`), 0 its own |
 
-A first-person mod and a weapons mod can each be their own mod: `set_view` and `set_zoom` are how they tell each other what they are doing, through `get_state`. The game does not switch the camera or zoom for them; the first-person mod does that when it sees the zoom asked for.
+A first-person mod and a mod with a gun can each be their own mod: `set_view` and `set_zoom` are how they tell each other what they are doing, through `get_state`. The game does not switch the camera or zoom for them; the first-person mod does that when it sees the zoom asked for. (1.7's `set_weapon` and `set_weapon_stats`, the game's own weapons, are gone in 1.8: their places in the table are NULL. Those weapons are a mod of their own now, made with the tools below.)
+
+### water, actor, models
+
+API 1.8: general tools for a mod's own weapons, effects and models. Check each table (`SMS_API_HAS(api, water)`, `actor`, `models`) and, for what came later in 1.8, `SMS_API_HAS(api->actor, knock)` and the like. Nothing happens in the game until a mod calls them; a mod's view distance, model sizes, models and pictures go when it unloads.
+
+| `api->water` | |
+| --- | --- |
+| `nozzle_drop(player, out)` | the drop a player's FLUDD makes now with its nozzle (`SmsWaterDrop`): its start, way and speed, size, reach, the water one drop uses |
+| `emit(drop)` | a drop of the mod's own; `tag` a number of the mod's for it, `unseen` 1 to leave it out of the water's drawing (the mod draws it) |
+| `count()`, `get(slot, out)`, `set(slot, in)`, `drop_of(sender)` | the drops flying now, and which drop a hit came from (`SMS_EV_OBJECT_HIT`'s sender) |
+| `use(player, drops)` | FLUDD's water used as by so many drops |
+| `seen_at(at, view)` | co-op: where a point is seen in a view; a first-person player's stream, seen by the other, comes off the FLUDD on their back (draw your own drops there) |
+
+| `api->actor` | |
+| --- | --- |
+| `velocity`, `set_velocity`, `flags`, `set_flags` (`SMS_ACTOR_FLAG_*`), `hit_size`, `gravity` | an actor's motion and state |
+| `near(p, radius, kinds, out, most)` | the actors round a point |
+| `defeat`, `wall_defeat`, `send(obj, sender, message)` | defeated as by a stomp, or squashed against a wall; a hit message as the game's own |
+| `push(obj, dx, dz)`, `set_position`, `set_yaw`, `set_model_scale` | moved across the ground (kept out of walls), placed, turned, its model scaled (a swell and pop) |
+| `kind`, `owner`, `parts` | what an object is (`SMS_KIND_*`: Shadow Mario, the bosses, characters, hiding pictures, balls), the boss a hit part is of, a boss's parts |
+| `water_meter`, `set_water_meter`, `set_water_wait` | the water a boss, a character or a hiding picture still takes before it is beaten (`SmsWaterMeter`), with the game's own effects as it is |
+| `knock(obj, push)` | a ball or fruit thrown as by a blast |
+| `effect(obj, SMS_EFFECT_*)` | the game's flames, sparks or smoke on it |
+
+| `api->models` | |
+| --- | --- |
+| `create`, `destroy` | a model of the mod's own: triangles whose corners carry their colours (`SmsCorner`) |
+| `draw(mesh, frame, player, place)` | drawn this tick in a frame: the world, FLUDD held in view (`SMS_FRAME_HELD`) or on his back (`SMS_FRAME_BACK`, `_BACK_LEVEL`), moving with it as it is drawn |
+| `draw_triangles`, `draw_textured` | triangles in the world this tick; with a picture and blending (`SMS_BLEND_*`) |
+| `frame(frame, player, out)` | where a frame is in the world |
+| `hide_fludd(player, frames)` | FLUDD left out this tick where a mod's model takes its place |
+| `texture_create`, `texture_update`, `texture_destroy` | pictures of the mod's own (RGBA) |
+
+More of 1.8: `game->particle`, `object_particle` (see "Effects on an object"), `ray`, `splash`, `clean_goop`, `wall_at`, `out_of_walls`, `set_view_distance` (enemies seen and moving further away); `audio->play_sound_at`, `play_clip` (a mod's own sound); `player->set_fall_start`, `burn`, `hurt` (damage the game's own way, so 0 health loses a life), and `SmsPlayer`'s `gravity`, `intended_yaw`, `intended_speed`, `invincible`. Events: `SMS_EV_WATER_EMIT` (a player's FLUDD about to spray: cancel it, or tag its drops), `SMS_EV_WATER_LAND` (a drop landing), `SMS_EV_OBJECT_HIT_DONE` (after a hit), `SMS_EV_DRAW_SCENE` (each view as its scene is drawn: draw at once there), `SMS_EV_DRAW_UNDER_HUD` (each view before the HUD: a scope, say).
 
 ### draw, input, config, audio
 
@@ -688,7 +746,7 @@ They have Lua's whole standard library, `io` and `os` included, so a script mod 
 ### Events in Lua
 
 `sms.on(name, function(ev) ... end [, priority])` subscribes and returns a handle for `sms.off(handle)`.
-The names are the C events' without `SMS_EV_`, in lower case: `frame`, `tick`, `draw`, `stage_loaded`, `stage_exit_request`, `stage_leaving`, `life_lost`, `game_over`, `coins_reset`, `file_selected`, `item_collected`, `pad_read`, `key`, `cutscene`, `goop_cleaned`, `object_hit`, `save_state_request`, `hide_player_model`, `player_status`, `player_damage`, `shine_collected`, `camera`, `object_move`, `mod_loaded`, `shutdown`, and for multiplayer `net_player_joined`, `net_player_left`, `net_player_arrived`, `net_session` (`{slot, name, character}`; the session's `{area, episode, session}`), (1.4) `stage_start`, and (1.5) `player_nozzle` (`{from, to, animate, reason, box}`, `reason` `"switch"`, `"swap"`, `"box"` or `"stage_start"`; set `ev.to` to change it), and (1.5) `player_spawn`, `player_status_changed`, `player_jump`, `player_land`, `player_hit`, `player_heal`, `player_death`, `player_mount`, `player_water`, `yoshi_hatch`, `yoshi_eat`, `actor_spawn`, `actor_damage`, `actor_death`, `shine_appear`, `shine_get`, `map_event`, `flag_changed`, `sound`, `music`, `talk`, `cutscene_end`, `pause`, `mode_changed`, `save_prompt`, `game_saved`, `timer`, `script_call` (fields below), (1.5) `stage_loading` (`{area, episode, reason, shine, from_area, from_episode}`), and (1.5) `save_file`, `nozzle_fire`, `shine_setup`, `yoshi_egg`, `episode_shine`, and (1.5) `file_starting`, and (1.6) `file_menu`, `episode_select`, `shine_touch` (fields below). Stage events (`stage_loaded`, `stage_leaving`, `stage_start`, `life_lost`, `file_selected`) carry `{area, episode, reason, shine}`, `reason` a name: `"shine"`, `"exit_area"`, `"life_lost"`, `"game_over"`, `"way_out"`, `"warp"`, `"file"`, (1.6) `"state_load"` or `"other"`.
+The names are the C events' without `SMS_EV_`, in lower case: `frame`, `tick`, `draw`, `stage_loaded`, `stage_exit_request`, `stage_leaving`, `life_lost`, `game_over`, `coins_reset`, `file_selected`, `item_collected`, `pad_read`, `key`, `cutscene`, `goop_cleaned`, `object_hit`, `save_state_request`, `hide_player_model`, `player_status`, `player_damage`, `shine_collected`, `camera`, `object_move`, `mod_loaded`, `shutdown`, and for multiplayer `net_player_joined`, `net_player_left`, `net_player_arrived`, `net_session` (`{slot, name, character}`; the session's `{area, episode, session}`), (1.4) `stage_start`, and (1.5) `player_nozzle` (`{from, to, animate, reason, box}`, `reason` `"switch"`, `"swap"`, `"box"` or `"stage_start"`; set `ev.to` to change it), and (1.5) `player_spawn`, `player_status_changed`, `player_jump`, `player_land`, `player_hit`, `player_heal`, `player_death`, `player_mount`, `player_water`, `yoshi_hatch`, `yoshi_eat`, `actor_spawn`, `actor_damage`, `actor_death`, `shine_appear`, `shine_get`, `map_event`, `flag_changed`, `sound`, `music`, `talk`, `cutscene_end`, `pause`, `mode_changed`, `save_prompt`, `game_saved`, `timer`, `script_call` (fields below), (1.5) `stage_loading` (`{area, episode, reason, shine, from_area, from_episode}`), and (1.5) `save_file`, `nozzle_fire`, `shine_setup`, `yoshi_egg`, `episode_shine`, and (1.5) `file_starting`, and (1.6) `file_menu`, `episode_select`, `shine_touch`, and (1.8) `item_setup` (fields below). Stage events (`stage_loaded`, `stage_leaving`, `stage_start`, `life_lost`, `file_selected`) carry `{area, episode, reason, shine}`, `reason` a name: `"shine"`, `"exit_area"`, `"life_lost"`, `"game_over"`, `"way_out"`, `"warp"`, `"file"`, (1.6) `"state_load"` or `"other"`.
 Any other name is a custom event (`"stage-timer.split"`).
 Priorities: `sms.FIRST`, `sms.EARLY`, `sms.NORMAL` (the default), `sms.LATE`, `sms.MONITOR`.
 
@@ -751,6 +809,7 @@ The handler gets a table: `ev.type` (the name), `ev.cancelled` and `ev.cancelled
 | `file_menu` | (1.6) `file`, `is_empty`, `open`, `item` (`"start"`, `"copy"`, `"erase"`, `"score"`; `nil` closed without a choice) |
 | `episode_select` | (1.6) `area`, **`offered`**, **`first`**, `max_offered` |
 | `shine_touch` | (1.6) `object`, `shine`, `had`, `position`, **`take`** (`"get"` or `"quiet"`) |
+| `item_setup` | (1.8) `object`, `kind` (`"coin"`, `"red_coin"`, `"blue_coin"`), `actor_type`, `id` and `flag` (a blue coin's, else `nil`), `position`, **`model`** (as `shine_setup`'s), **`game_model`** (`"coin"`, `"red_coin"`, `"blue_coin"`, `"shine"`; `false` the coin's own) |
 | `timer` | `what` (`"started"`, `"stopped"`, `"out"`), `time` |
 | `script_call` | `name`, `owner`, `argc` |
 | a custom event | `data`: the payload's bytes as a string |
@@ -771,7 +830,7 @@ Objects are light userdata, for `sms.object_name`, `sms.object_position` and `sm
 | `sms.data_dir()`, `sms.info(key)` | a folder the script may write; a value from its `mod.ini` |
 | `sms.id`, `sms.dir`, `sms.name`, `sms.version`, `sms.game_build`, `sms.lua_version` | about the script and the game |
 | `sms.unload` | set it to a function, and it is called as the script stops |
-| `sms.state()` | `{mode, stage_ready, area, episode, frame, tick, ticks_per_second, eclipse, save_file, paused}` |
+| `sms.state()` | `{mode, stage_ready, area, episode, frame, tick, ticks_per_second, eclipse, save_file, paused}`, and (1.8) `select_area`, `select_episode` while a world's episode select is up |
 | `sms.flag(id)`, `sms.set_flag(id, value)` | the save file's [flags](#flags) |
 | `sms.coins()`, `sms.lives()`, `sms.shines()`, `sms.blue_coins()`, `sms.has_shine(n)` | shorthands |
 | `sms.warp(area [, episode])` | leave for a stage |
@@ -796,11 +855,14 @@ Objects are light userdata, for `sms.object_name`, `sms.object_position` and `sm
 | `sms.object_count(from, to, kind)`, `sms.object_info(from, to, kind, index)`, `sms.ground(pos)` | (1.4) the stage's objects (a table: `type`, `kind`, `position`, `rotation`, `scale`, `alive`, `hidden`, `spawned`), and the ground at a point (`floor`, `floor_type`, `water`, `water_y`, `roof`) |
 | `sms.object_type(o)`, `sms.object_health(o)` | (1.5) an object's actor type; an enemy's health and its most (`local hp, max = sms.object_health(o)`; nothing when it has none) |
 | `sms.set_object_color(o, which, colour)` | (1.5) one of an object's model's colours: `which` `"material"`, `"tev0"`, `"tev1"` or `"tev2"` (see `game->object_set_color`) |
+| `sms.set_object_tint(o, colour)` | (1.8) one object drawn in a colour, `0` off (see `game->object_set_tint`) |
+| `sms.object_particle(o, id, joint)` | (1.8) one of the game's effects on an object, at its model's joint or (`-1`, `nil`) its position; ask every tick for a lasting one (see `game->object_particle`) |
 | `sms.files_read(name [, file])`, `sms.files_write(name, data [, file])`, `sms.files_remove(name [, file])`, `sms.files_dir()` | (1.5) the mod's [files](#files): `file` nil the mod's own, `0`..`2` a save file, `"current"` the one played. `files_read` gives the bytes as a string (or nil); `files_write` whether it was written (or kept for the save) |
 | `sms.set_hud_hidden{ coins = true, health = true, ... }`, `sms.hud_hidden()` | (1.5) hide parts of the game's own HUD (`coins`, `shines`, `blue_coins`, `health`, `water`, `lives`, `red_coins`, or `all = true`; an empty table shows them again); returns whether the game can. `sms.hud_hidden()` is a table of what is hidden now |
 | `sms.world.kind(area)`, `sms.world.of(area)` | (1.4) what an area is (`"airstrip"`, `"plaza"`, `"world"`, `"world_part"`, `"secret"`, `"final"`, `"title"`, `"none"`); its world, or `nil` ([world](#world)) |
 | `sms.world.episodes(area)`, `sms.world.episode_shine(area, ep)`, `sms.world.episode_name(area, ep)`, `sms.world.next_episode(area)`, `sms.world.shine_episode(shine)` | its world's episodes: how many; an episode's Shine and name (`nil`: none); the one the episode select offers; a Shine's episode and world (`nil`: not an episode's) |
 | `sms.world.has_cutscene(name)`, `sms.world.play_cutscene(name [, focus [, frames]])`, `sms.world.cutscene_playing()` | the stage's camera cutscenes |
+| `sms.world.set_episode_name(area, ep, name)` | (1.8) the episode's name as the mod has it (`nil`: the game's again); whether it was set ([Episodes' names](#episodes-names)) |
 | `sms.cube_count(set)`, `sms.in_cube(set, index, pos)` | the stage's trigger cubes: how many a set has; whether a point is in one (`nil`: no such cube). Sets: `"camera"`, `"area"`, `"fast_a"`, `"fast_b"`, `"fast_c"`, `"mirror"`, `"wire"`, `"stream"`, `"shadow"`, `"sound_change"`, `"sound_effect"` |
 
 `sms.net` is the multiplayer game ([Server mods](#server-mods)):
@@ -1200,6 +1262,7 @@ Episodes count from 0 (`episode + 1` is the number the game shows).
 | `0x40000` | Shines collected |
 | `0x40001` | blue coins collected |
 | `0x40002` | coins in the current stage |
+| `0x10078`–`0x10239` | blue coins collected, 50 to a world (`SmsEvItemSetup.flag` names a blue coin's) |
 
 Other flags (events seen, nozzles unlocked, the plaza's state) are in the decomp's `src/System/FlagManager.cpp`; setting them can put the story in a state it does not expect.
 
@@ -1262,22 +1325,22 @@ Bits: `0x800` airborne, `0x2000` swimming, `0x400` running; `status & 0x1C0` is 
 ## Compatibility
 
 - The game loads a mod whose `sms_mod_api_version()` has the game's **major** version; another major is refused with a message.
-- The current version is **1.7** (1.1 added `core->mod_info` and `core->host_runtime`, for script mods; 1.2 added `api->net`, the `SMS_EV_NET_*` events and `game->in_cube`, for [server mods](#server-mods); 1.3 added players' versions and `client_api`, for [versions](#versions); 1.4 added the stage's objects one at a time, spawning, players, rules and the HUD for server mods, the stage's objects and ground for any mod, and `api->world`, `SmsEvStage.reason` and `SMS_EV_STAGE_START`, for [worlds and episodes](#world); 1.5 added FLUDD's nozzles and Mario's outfit, [events for every kind of mod](#events-for-every-kind-of-mod-15), a mod's own [files](#files), water fights and arenas for server mods, and Mario's facing, aim and hidden parts for first-person cameras; 1.6 added `SMS_EV_FILE_MENU`, `SMS_EV_EPISODE_SELECT` and `SMS_EV_SHINE_TOUCH`, `SMS_LEAVE_STATE_LOAD` and the port's warps as `SMS_LEAVE_WARP`, and `SMS_CMD_GOOP` for server mods; 1.7 added [`api->held_fludd`](#held_fludd), FLUDD held in view and FLUDD's spray weapons, for first-person and weapons mods).
+- The current version is **1.8** (1.1 added `core->mod_info` and `core->host_runtime`, for script mods; 1.2 added `api->net`, the `SMS_EV_NET_*` events and `game->in_cube`, for [server mods](#server-mods); 1.3 added players' versions and `client_api`, for [versions](#versions); 1.4 added the stage's objects one at a time, spawning, players, rules and the HUD for server mods, the stage's objects and ground for any mod, and `api->world`, `SmsEvStage.reason` and `SMS_EV_STAGE_START`, for [worlds and episodes](#world); 1.5 added FLUDD's nozzles and Mario's outfit, [events for every kind of mod](#events-for-every-kind-of-mod-15), a mod's own [files](#files), water fights and arenas for server mods, and Mario's facing, aim and hidden parts for first-person cameras; 1.6 added `SMS_EV_FILE_MENU`, `SMS_EV_EPISODE_SELECT` and `SMS_EV_SHINE_TOUCH`, `SMS_LEAVE_STATE_LOAD` and the port's warps as `SMS_LEAVE_WARP`, and `SMS_CMD_GOOP` for server mods; 1.7 added [`api->held_fludd`](#held_fludd), FLUDD held in view and FLUDD's spray weapons, for first-person and weapons mods; 1.8 added `api->water`, `api->actor` and `api->models`, the tools for a mod's own weapons, effects and models (the game's own spray weapons left for a mod of their own), `SMS_EV_ITEM_SETUP` and one object's tint for coins' looks, effects on an object, the episode select's cursor, and `world->set_episode_name`).
 - **Minor versions only add**: events, functions at the ends of tables, fields at the ends of structs. A mod built for an older minor runs on a newer game unchanged. A mod built for a newer minor runs on an older game if it checks what it uses with `SMS_API_HAS` and `ev->size` (the game logs a note when a mod is newer than it).
 - Nothing in the API depends on the game's internal layout, so game updates (and the decomp's progress) do not break mods. `api->native` is the exception, by design.
 
 ## Pre-releases
 
-The next minor version comes out first as betas: `v1.8.0-beta.1`, `v1.8.0-beta.2`, ..., then `v1.8.0`. They are on the [releases page](https://github.com/chasem-dev/sms-mod-sdk/releases) marked *Pre-release* (with the lua mod's zip), and in the [changelog](../CHANGELOG.md) under the release they lead to. A beta is for trying what is new while it is made: what a beta added may still change (be renamed, take other arguments, or go) in a later beta, and is settled only in the release. What came out in a release never changes.
+The next minor version comes out first as betas: `v1.9.0-beta.1`, `v1.9.0-beta.2`, ..., then `v1.9.0`. They are on the [releases page](https://github.com/chasem-dev/sms-mod-sdk/releases) marked *Pre-release* (with the lua mod's zip), and in the [changelog](../CHANGELOG.md) under the release they lead to. A beta is for trying what is new while it is made: what a beta added may still change (be renamed, take other arguments, or go) in a later beta, and is settled only in the release. What came out in a release never changes.
 
 To build a mod against a beta:
 
-1. **Name the beta's tag** where the SDK comes from: `GIT_TAG v1.8.0-beta.1` in your `FetchContent_Declare` (the templates have it in `CMakeLists.txt`), or `git checkout v1.8.0-beta.1` in a checkout of the SDK, then configure and build as always (CMake fetches the new tag; delete `build/` if it keeps the old one).
-2. **Run it in a game built with that beta.** The PC port's beta builds (SMS Launcher's beta channel, or a source build of the port's `main`) carry the SDK's latest beta once the port moves to it; the game's log says which: `[mods] API 1.8 beta 1: ...`. A release build of the game has the last release (1.7) and does not have what the beta adds; check with `SMS_API_HAS` and `ev->size` as for any newer minor, and the mod still loads there.
-3. **Lua script mods** need the lua mod of the same beta (`sms-lua-mod-1.8.0-beta.1.zip` from the beta's release, unzipped into the game's `mods/`), or, in a source build of the port, `python3 tools/mods/get.py lua` once the port pins it.
-4. **When the release is out, rebuild** against it (`GIT_TAG v1.8.0`) and fix what changed since your beta (the changelog says). Share a mod built against a beta only with others testing the same beta.
+1. **Name the beta's tag** where the SDK comes from: `GIT_TAG v1.9.0-beta.1` in your `FetchContent_Declare` (the templates have it in `CMakeLists.txt`), or `git checkout v1.9.0-beta.1` in a checkout of the SDK, then configure and build as always (CMake fetches the new tag; delete `build/` if it keeps the old one).
+2. **Run it in a game built with that beta.** The PC port's beta builds (SMS Launcher's beta channel, or a source build of the port's `main`) carry the SDK's latest beta once the port moves to it; the game's log says which: `[mods] API 1.9 beta 1: ...`. A release build of the game has the last release (1.8) and does not have what the beta adds; check with `SMS_API_HAS` and `ev->size` as for any newer minor, and the mod still loads there.
+3. **Lua script mods** need the lua mod of the same beta (`sms-lua-mod-1.9.0-beta.1.zip` from the beta's release, unzipped into the game's `mods/`), or, in a source build of the port, `python3 tools/mods/get.py lua` once the port pins it.
+4. **When the release is out, rebuild** against it (`GIT_TAG v1.9.0`) and fix what changed since your beta (the changelog says). Share a mod built against a beta only with others testing the same beta.
 
-`SMS_MOD_API_PRERELEASE` is the beta's number (0 in a release); `SMS_MOD_DEFINE` exports it as `sms_mod_api_prerelease`, and the game's own is `api->prerelease` (1.5; check `api->size`). The game logs a warning when a mod was built against a beta other than the game's (or against a beta of the game's release): `made for mod API 1.8 beta 1 (what a beta adds may change before its release); this game has 1.8 beta 3: rebuild it`. It still loads it.
+`SMS_MOD_API_PRERELEASE` is the beta's number (0 in a release); `SMS_MOD_DEFINE` exports it as `sms_mod_api_prerelease`, and the game's own is `api->prerelease` (1.5; check `api->size`). The game logs a warning when a mod was built against a beta other than the game's (or against a beta of the game's release): `made for mod API 1.9 beta 1 (what a beta adds may change before its release); this game has 1.9 beta 3: rebuild it`. It still loads it.
 
 ## Design notes
 
