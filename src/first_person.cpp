@@ -578,6 +578,16 @@ struct FirstPerson : sms::Mod {
 		return 0;
 	}
 
+	// Another mod turning the view (FLUDD Weapons' portals: out of one, looking away from it): by
+	// `degrees` (face 0) or to that yaw (face 1), for player `pl`
+	void turnView(int pl, int face, float degrees)
+	{
+		if (pl < 0 || pl > 1 || !vs[pl].haveYaw)
+			return;
+		View& w = vs[pl];
+		w.yaw   = fmodf(face ? degrees : w.yaw + degrees, 360.0f);
+	}
+
 	// A tick: player `pl`'s controller turns and tilts their view; L looks the way he faces
 	void tick(const SmsEvTick& t, int pl)
 	{
@@ -717,3 +727,11 @@ struct FirstPerson : sms::Mod {
 };
 
 SMS_MOD_CLASS(FirstPerson)
+
+// For other mods, found by name in the loaded library (no game API): FLUDD Weapons turns the view
+// as Mario comes out of a portal. face 0: turn by `degrees`; 1: look that way (yaw, degrees).
+SMS_MOD_EXTERN_C SMS_MOD_EXPORT void first_person_turn_view(int player, int face, float degrees)
+{
+	if (sms_mod_instance_)
+		sms_mod_instance_->turnView(player, face, degrees);
+}
