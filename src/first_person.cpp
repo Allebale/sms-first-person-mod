@@ -717,7 +717,7 @@ struct FirstPerson : sms::Mod {
 		// a zoom (the FLUDD Weapons mod's Rifle): the view narrows (smoothly) while it is on
 		const float wide = (float)setting("fov", 85);
 		const float zoom = weaponsState().zoom_fovy;
-		const float want = zoom > 0.0f ? zoom : wide;
+		const float want = zoom > 0.0f && zoom < 160.0f ? zoom : wide; // (160 or more: first person only, the Bazooka's)
 		w.fovNow         = w.fovNow > 0.0f ? w.fovNow + (want - w.fovNow) * 0.25f : want;
 		c.fovy           = w.fovNow;
 		aimFludd(); // his model too, before it is drawn

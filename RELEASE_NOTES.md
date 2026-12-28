@@ -1,3 +1,9 @@
+## First Person 1.3.3
+
+Mod API: 1.8
+
+- FLUDD Weapons' Bazooka: holding the right mouse button in third person switches to first person, with your own field of view (FLUDD Weapons asks for it).
+
 ## First Person 1.3.2
 
 Mod API: 1.8
