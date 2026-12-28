@@ -204,7 +204,7 @@ struct FirstPerson : sms::Mod {
 			return;
 		}
 		if (want) {
-			const float d = (float)setting("fludd_distance", 55);
+			const float d = (float)setting("fludd_distance", 45);
 			h->set(1, d * 0.42f, d * 0.40f, d, 0.55f, 1200.0f);
 			v().fluddHeld = true;
 		} else if (v().fluddHeld) {
@@ -472,7 +472,7 @@ struct FirstPerson : sms::Mod {
 		toggleKey = bindKey("toggle", "V");
 		preset.addRow();
 		preset.optionChoice("button", "Controller toggle button", std::vector<const char*>(kButtons, kButtons + 5), 0);
-		preset.optionNumber("fov", "Field of view (degrees, up and down)", 85, 40, 100, 5);
+		preset.optionNumber("fov", "Field of view (degrees, up and down)", 90, 40, 100, 5);
 		preset.optionNumber("eye_height", "Eye height", 120, 60, 200, 5);
 		preset.optionNumber("turn_speed", "C-stick turn speed", 210, 30, 480, 15);
 		preset.optionNumber("tilt_speed", "C-stick tilt speed", 200, 0, 240, 10);
@@ -485,7 +485,7 @@ struct FirstPerson : sms::Mod {
 		preset.optionBool("aim_fludd", "FLUDD sprays where you look", true);
 		preset.optionBool("run_spray", "R all the way down: keep moving while spraying", true);
 		preset.optionBool("fludd_view", "FLUDD in view, held like a gun", true);
-		preset.optionNumber("fludd_distance", "FLUDD distance from the camera", 55, 30, 120, 5);
+		preset.optionNumber("fludd_distance", "FLUDD distance from the camera", 45, 30, 120, 5);
 		preset.optionBool("crosshair", "Crosshair while FLUDD is in view", true);
 		preset.optionChoice("crosshair_color", "Crosshair color", std::vector<const char*>(kCrossNames, kCrossNames + kCrossCount), 8);
 		preset.check();
@@ -599,7 +599,7 @@ struct FirstPerson : sms::Mod {
 		const float x  = setting("invert_x", 1) ? -p.cstick_x : p.cstick_x;
 		const float y  = setting("invert", 1) ? -p.cstick_y : p.cstick_y;
 		// zoomed, the view turns as much slower as it is narrower, so the aim stays steady
-		const float slow = w.fovNow > 0.0f && setting("fov", 85) > 0 ? w.fovNow / (float)setting("fov", 85) : 1.0f;
+		const float slow = w.fovNow > 0.0f && setting("fov", 90) > 0 ? w.fovNow / (float)setting("fov", 90) : 1.0f;
 		if (fabsf(x) > 0.2f) // right turns right: the yaw goes down
 			w.yaw -= x * (float)setting("turn_speed", 210) * slow * dt;
 		if (fabsf(y) > 0.2f)
@@ -715,7 +715,7 @@ struct FirstPerson : sms::Mod {
 		c.target.y   = c.position.y + sp * 1000.0f;
 		c.target.z   = c.position.z + dz * cp * 1000.0f;
 		// a zoom (the FLUDD Weapons mod's Rifle): the view narrows (smoothly) while it is on
-		const float wide = (float)setting("fov", 85);
+		const float wide = (float)setting("fov", 90);
 		const float zoom = weaponsState().zoom_fovy;
 		const float want = zoom > 0.0f && zoom < 160.0f ? zoom : wide; // (160 or more: first person only, the Bazooka's)
 		w.fovNow         = w.fovNow > 0.0f ? w.fovNow + (want - w.fovNow) * 0.25f : want;

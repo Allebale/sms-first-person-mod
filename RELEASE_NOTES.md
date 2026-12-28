@@ -2,6 +2,7 @@
 
 Mod API: 1.8
 
+- New defaults: field of view 90, FLUDD distance from the camera 45.
 - FLUDD Weapons' Bazooka: holding the right mouse button in third person switches to first person, with your own field of view (FLUDD Weapons asks for it).
 
 ## First Person 1.3.2
